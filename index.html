@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Running Injury Trend Dashboard v4</title>
+<style>
+  :root {
+    --text: #17212f;
+    --muted: #667085;
+    --grid: #dbe4ef;
+    --border: #e8eef5;
+    --shadow: 0 12px 32px rgba(15,23,42,.08);
+    --radius: 22px;
+    --band: rgba(37,99,235,.14);
+    --line: #2563eb;
+    --mean: #111827;
+    --morning: #2563eb;
+    --pre: #7c3aed;
+    --during: #ea580c;
+    --midpost: #0891b2;
+    --evening: #16a34a;
+    --run: #111827;
+    --strength: #9333ea;
+    --mobility: #0f766e;
+    --rest: #94a3b8;
+    --other: #b45309;
+    --physio: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background: linear-gradient(180deg, #f9fbff 0%, #edf4ff 100%);
+  }
+  .wrap { max-width: 1380px; margin: 0 auto; padding: 28px; }
+  .header { margin-bottom: 18px; }
+  .title { font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
+  .subtitle { color: var(--muted); margin-top: 10px; font-size: 17px; max-width: 1000px; line-height: 1.45; }
+  .grid { display: grid; grid-template-columns: 1.95fr .75fr; gap: 18px; }
+  .card {
+    background: rgba(255,255,255,.9);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,.75);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px;
+  }
+  .card h2 { margin: 0 0 6px 0; font-size: 22px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 14px; line-height: 1.45; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px;
+    padding: 14px; border: 1px solid var(--border); border-radius: 18px; background: linear-gradient(180deg, #fff 0%, #fbfdff 100%);
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 8px 12px; border-radius: 999px; font-size: 15px;
+    background: #fff; border: 1px solid #e5e7eb; color: #334155;
+  }
+  .swatch { width: 12px; height: 12px; border-radius: 50%; }
+  .checkrow { display: flex; flex-wrap: wrap; gap: 10px; }
+  label.toggle {
+    display: inline-flex; align-items: center; gap: 9px;
+    background: white; border: 1px solid #e5e7eb; border-radius: 999px;
+    padding: 8px 12px; font-size: 16px; cursor: pointer;
+  }
+  input[type=checkbox] { accent-color: #2563eb; width: 16px; height: 16px; }
+  #chart-wrap {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+    overflow: visible;
+  }
+  #tooltip {
+    position: absolute; display: none; z-index: 50; pointer-events: none;
+    min-width: 280px; max-width: 390px;
+    background: rgba(17,24,39,.97); color: white;
+    border-radius: 15px; padding: 14px 15px;
+    box-shadow: 0 16px 42px rgba(2,6,23,.3); font-size: 15px; line-height: 1.5;
+  }
+  .tip-date { font-weight: 700; margin-bottom: 6px; font-size: 16px; }
+  .tip-section { margin-top: 8px; color: #e5e7eb; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin: 4px 6px 0 0; padding: 4px 8px; border-radius: 999px;
+    background: rgba(255,255,255,.12);
+  }
+  .stats { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .stat {
+    border: 1px solid var(--border); border-radius: 17px; padding: 15px;
+    background: linear-gradient(180deg, #fff 0%, #fafcff 100%);
+  }
+  .label { color: var(--muted); font-size: 13px; }
+  .value { font-size: 31px; font-weight: 800; margin-top: 4px; }
+  .list { display: grid; gap: 10px; margin-top: 12px; }
+  .item {
+    border: 1px solid var(--border); border-radius: 15px; padding: 13px;
+    background: linear-gradient(180deg, #fff 0%, #fafcff 100%);
+  }
+  .item .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+  .item .v { margin-top: 5px; font-size: 15px; line-height: 1.45; }
+  .scale-mini { display: grid; gap: 8px; margin-top: 12px; }
+  .scale-line {
+    display: grid; grid-template-columns: 24px 1fr; gap: 10px;
+    align-items: start; font-size: 14px; line-height: 1.35;
+  }
+  .small { color: var(--muted); font-size: 13px; margin-top: 10px; line-height: 1.45; }
+  @media (max-width: 980px) {
+    .grid { grid-template-columns: 1fr; }
+    .wrap { padding: 16px; }
+    .title { font-size: 29px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="title">Running injury trend dashboard</div>
+    <div class="subtitle">Default view emphasizes overall day-to-day progression: daily minimum and maximum form the main band, with a daily mean line through the middle. Time-of-day series can be toggled on for more detail. Mid-day and post-workout are combined here into one optional series.</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Main timeline</h2>
+      <div class="sub">Hover a day to see the comment and the underlying entries. Physio sessions are shown even on days without pain logs.</div>
+      <div class="controls">
+        <span class="pill"><span class="swatch" style="background: var(--band); border: 1px solid rgba(37,99,235,.25)"></span>Daily min-max band</span>
+        <span class="pill"><span class="swatch" style="background: var(--mean)"></span>Daily mean</span>
+        <span class="pill"><span style="color: var(--physio); font-weight: 800;">││</span>Physio session</span>
+        <div class="checkrow" id="toggles"></div>
+      </div>
+      <div id="chart-wrap">
+        <svg id="chart" width="100%" viewBox="0 0 1180 660" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="tooltip"></div>
+      </div>
+      <div class="small">Mid-day and post-workout are merged because they were used interchangeably in the logs, so that series is best read as “later-day / after-load reactivity”.</div>
+    </div>
+
+    <div class="card">
+      <h2>Quick reference</h2>
+      <div class="sub">Short summary plus the pain scale used in the chart.</div>
+      <div class="stats" id="stats"></div>
+      <div class="list" id="highlights"></div>
+      <div class="item">
+        <div class="k">Pain / discomfort scale</div>
+        <div class="scale-mini">
+          <div class="scale-line"><strong>0</strong><span>No awareness at all</span></div>
+          <div class="scale-line"><strong>1</strong><span>Very faint awareness; only noticeable if you check</span></div>
+          <div class="scale-line"><strong>2</strong><span>Clear background presence; doesn’t affect how you move</span></div>
+          <div class="scale-line"><strong>3</strong><span>Noticeable and distracting; aware during movement / day</span></div>
+          <div class="scale-line"><strong>4</strong><span>Affects movement quality; compensate, hesitate, or adjust</span></div>
+          <div class="scale-line"><strong>5</strong><span>Near previous “stop / derail” level; running feels wrong</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const payload = {"logs": [{"date": "2026-02-25", "pain": {"morning": [], "pre": [3], "during": [3], "mid": [], "post": [1], "evening": [3]}, "activities": [{"type": "run", "note": "20 min"}, {"type": "other", "note": "extra 5 min jog"}], "comment": "Stacked load day, spike but settled"}, {"date": "2026-02-26", "pain": {"morning": [1], "pre": [], "during": [], "mid": [], "post": [], "evening": [2]}, "activities": [{"type": "rest", "note": ""}], "comment": "Recovery day, mild evening tone"}, {"date": "2026-02-27", "pain": {"morning": [1], "pre": [], "during": [3], "mid": [], "post": [4, 2], "evening": []}, "activities": [{"type": "run", "note": "run-walk 20 min"}], "comment": "Run-walk disrupted rhythm, poor settle"}, {"date": "2026-02-28", "pain": {"morning": [3], "pre": [], "during": [], "mid": [3], "post": [], "evening": []}, "activities": [{"type": "rest", "note": ""}], "comment": "Post-run stiffness persists"}, {"date": "2026-03-01", "pain": {"morning": [2], "pre": [], "during": [], "mid": [], "post": [2], "evening": [3]}, "activities": [{"type": "other", "note": "bike + incline walk"}], "comment": "Cross-training provoked hamstring slightly"}, {"date": "2026-03-02", "pain": {"morning": [1], "pre": [], "during": [], "mid": [], "post": [], "evening": [1]}, "activities": [{"type": "other", "note": "30 min walk"}], "comment": "Clean baseline"}, {"date": "2026-03-03", "pain": {"morning": [2], "pre": [], "during": [3], "mid": [], "post": [2], "evening": [3]}, "activities": [{"type": "run", "note": "treadmill 15 min"}], "comment": "Treadmill increased hamstring load"}, {"date": "2026-03-04", "pain": {"morning": [2], "pre": [], "during": [], "mid": [], "post": [], "evening": [1]}, "activities": [{"type": "rest", "note": ""}], "comment": "Settled within 24h"}, {"date": "2026-03-05", "pain": {"morning": [2], "pre": [], "during": [], "mid": [], "post": [], "evening": [1]}, "activities": [{"type": "rest", "note": ""}], "comment": "Stable baseline"}, {"date": "2026-03-06", "pain": {"morning": [1], "pre": [], "during": [2], "mid": [], "post": [1], "evening": [1]}, "activities": [{"type": "run", "note": "15 min"}], "comment": "Good run, settles quickly"}, {"date": "2026-03-07", "pain": {"morning": [3], "pre": [], "during": [], "mid": [], "post": [], "evening": []}, "activities": [{"type": "rest", "note": ""}], "comment": "Next-day stiffness spike"}, {"date": "2026-03-08", "pain": {"morning": [2], "pre": [], "during": [], "mid": [], "post": [], "evening": [1]}, "activities": [{"type": "rest", "note": ""}], "comment": "Settled"}, {"date": "2026-03-09", "pain": {"morning": [2], "pre": [], "during": [2], "mid": [], "post": [1], "evening": [2]}, "activities": [{"type": "run", "note": "18 min"}], "comment": "Increased duration tolerated"}, {"date": "2026-03-10", "pain": {"morning": [1], "pre": [], "during": [], "mid": [], "post": [], "evening": [1]}, "activities": [{"type": "rest", "note": ""}], "comment": "Clean baseline"}, {"date": "2026-03-11", "pain": {"morning": [], "pre": [], "during": [], "mid": [], "post": [], "evening": []}, "activities": [{"type": "physio", "note": ""}, {"type": "mobility", "note": ""}], "comment": "Physio session, hip rotation focus"}, {"date": "2026-03-12", "pain": {"morning": [], "pre": [], "during": [], "mid": [], "post": [], "evening": []}, "activities": [{"type": "strength", "note": "hamstring"}, {"type": "mobility", "note": ""}], "comment": "Strength day"}, {"date": "2026-03-13", "pain": {"morning": [2], "pre": [], "during": [1], "mid": [], "post": [], "evening": [1]}, "activities": [{"type": "run", "note": "20 min"}, {"type": "mobility", "note": ""}], "comment": "Improved symmetry"}, {"date": "2026-03-14", "pain": {"morning": [2], "pre": [], "during": [], "mid": [], "post": [], "evening": [1]}, "activities": [{"type": "strength", "note": "physio"}, {"type": "mobility", "note": ""}], "comment": "Strength tolerated, hip quiet"}, {"date": "2026-03-17", "pain": {"morning": [], "pre": [], "during": [2], "mid": [3], "post": [], "evening": [1]}, "activities": [{"type": "run", "note": "22 min"}, {"type": "strength", "note": ""}, {"type": "mobility", "note": ""}], "comment": "Stretch provoked pinch"}, {"date": "2026-03-18", "pain": {"morning": [3], "pre": [], "during": [], "mid": [3], "post": [], "evening": [2]}, "activities": [{"type": "rest", "note": ""}, {"type": "mobility", "note": ""}], "comment": "Delayed stiffness from prior day"}, {"date": "2026-03-19", "pain": {"morning": [3], "pre": [], "during": [], "mid": [], "post": [1], "evening": [1]}, "activities": [{"type": "strength", "note": ""}, {"type": "mobility", "note": ""}], "comment": "Movement reduces symptoms"}, {"date": "2026-03-20", "pain": {"morning": [2], "pre": [], "during": [1], "mid": [], "post": [1], "evening": [1]}, "activities": [{"type": "run", "note": "20 min"}, {"type": "mobility", "note": ""}], "comment": "Stable run, good symmetry"}, {"date": "2026-03-21", "pain": {"morning": [1], "pre": [], "during": [], "mid": [3], "post": [], "evening": [2]}, "activities": [{"type": "rest", "note": ""}, {"type": "mobility", "note": ""}], "comment": "Next-day stiffness spike"}, {"date": "2026-03-22", "pain": {"morning": [2], "pre": [], "during": [], "mid": [3], "post": [], "evening": [2]}, "activities": [{"type": "other", "note": "playing with daughter, 3x400m easy"}, {"type": "strength", "note": ""}, {"type": "mobility", "note": ""}], "comment": "Extra play activity triggered spike"}, {"date": "2026-03-23", "pain": {"morning": [2], "pre": [], "during": [], "mid": [], "post": [], "evening": []}, "activities": [{"type": "rest", "note": ""}, {"type": "mobility", "note": ""}], "comment": "Baseline stable"}]};
+const physioSessions = ["2026-02-26", "2026-03-11"];
+
+const timeOrder = [
+  { key: "morning", label: "Morning", color: css("--morning") },
+  { key: "pre", label: "Pre", color: css("--pre") },
+  { key: "during", label: "During", color: css("--during") },
+  { key: "midpost", label: "Mid / post", color: css("--midpost") },
+  { key: "evening", label: "Evening", color: css("--evening") },
+];
+
+const activityStyles = {
+  run: { color: css("--run"), emoji: "🏃" },
+  strength: { color: css("--strength"), emoji: "🏋️" },
+  mobility: { color: css("--mobility"), emoji: "🧘" },
+  rest: { color: css("--rest"), emoji: "○" },
+  other: { color: css("--other"), emoji: "•" },
+  physio: { color: css("--physio"), emoji: "✚" },
+};
+
+function css(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+function avg(arr) { return arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null; }
+function min(arr) { return arr.length ? Math.min(...arr) : null; }
+function max(arr) { return arr.length ? Math.max(...arr) : null; }
+function esc(str) {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+function formatDate(iso) {
+  const d = new Date(iso + "T00:00:00");
+  return d.toLocaleDateString("en-GB", { month: "short", day: "numeric" });
+}
+function formatDateLong(iso) {
+  const d = new Date(iso + "T00:00:00");
+  return d.toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" });
+}
+
+const logs = payload.logs.map((d, idx) => {
+  const merged = {
+    morning: Array.isArray(d.pain?.morning) ? d.pain.morning.filter(v => Number.isFinite(v)) : [],
+    pre: Array.isArray(d.pain?.pre) ? d.pain.pre.filter(v => Number.isFinite(v)) : [],
+    during: Array.isArray(d.pain?.during) ? d.pain.during.filter(v => Number.isFinite(v)) : [],
+    midpost: [
+      ...(Array.isArray(d.pain?.mid) ? d.pain.mid.filter(v => Number.isFinite(v)) : []),
+      ...(Array.isArray(d.pain?.post) ? d.pain.post.filter(v => Number.isFinite(v)) : [])
+    ],
+    evening: Array.isArray(d.pain?.evening) ? d.pain.evening.filter(v => Number.isFinite(v)) : []
+  };
+  const painStats = {};
+  const all = [];
+  for (const t of timeOrder) {
+    const values = merged[t.key] || [];
+    painStats[t.key] = {
+      values,
+      avg: values.length ? avg(values) : null,
+      min: values.length ? min(values) : null,
+      max: values.length ? max(values) : null,
+    };
+    all.push(...values);
+  }
+  return {
+    ...d,
+    idx,
+    painStats,
+    dayMin: all.length ? Math.min(...all) : null,
+    dayMax: all.length ? Math.max(...all) : null,
+    dayMean: all.length ? avg(all) : null,
+  };
+});
+
+function buildToggles() {
+  const wrap = document.getElementById("toggles");
+  wrap.innerHTML = timeOrder.map(t => `
+    <label class="toggle">
+      <input type="checkbox" data-key="${t.key}" />
+      <span class="swatch" style="background:${t.color}"></span>
+      ${t.label}
+    </label>
+  `).join("");
+  wrap.querySelectorAll("input").forEach(el => el.addEventListener("change", draw));
+}
+
+function summarize() {
+  const allValues = logs.flatMap(d => timeOrder.flatMap(t => d.painStats[t.key].values));
+  const runDays = logs.filter(d => d.activities.some(a => a.type === "run")).length;
+  const meanPain = allValues.length ? (allValues.reduce((a,b)=>a+b,0)/allValues.length).toFixed(2) : "–";
+  const validMeans = logs.map(d => d.dayMean).filter(v => v != null);
+  const mid = Math.floor(validMeans.length / 2);
+  const firstAvg = mid ? avg(validMeans.slice(0, mid)) : null;
+  const secondAvg = validMeans.length - mid ? avg(validMeans.slice(mid)) : null;
+  let trend = "Insufficient data";
+  if (firstAvg != null && secondAvg != null) {
+    trend = secondAvg < firstAvg ? "Improving overall" : secondAvg > firstAvg ? "Worsening overall" : "Broadly stable";
+  }
+  const betweenBlocks = [
+    logs.filter(d => d.date <= physioSessions[0]),
+    logs.filter(d => d.date > physioSessions[0] && d.date <= physioSessions[1]),
+    logs.filter(d => d.date > physioSessions[1])
+  ].map(block => {
+    const means = block.map(d => d.dayMean).filter(v => v != null);
+    return means.length ? avg(means).toFixed(2) : "–";
+  });
+
+  document.getElementById("stats").innerHTML = `
+    <div class="stat"><div class="label">Logged days</div><div class="value">${logs.length}</div></div>
+    <div class="stat"><div class="label">Run days</div><div class="value">${runDays}</div></div>
+    <div class="stat"><div class="label">Mean pain/discomfort</div><div class="value">${meanPain}</div></div>
+  `;
+
+  document.getElementById("highlights").innerHTML = `
+    <div class="item"><div class="k">Overall direction</div><div class="v">${trend}</div></div>
+    <div class="item"><div class="k">Between-session average day mean</div><div class="v">Start → physio 1: ${betweenBlocks[0]}<br>Physio 1 → physio 2: ${betweenBlocks[1]}<br>After physio 2: ${betweenBlocks[2]}</div></div>
+  `;
+}
+
+function draw() {
+  const svg = document.getElementById("chart");
+  const tooltip = document.getElementById("tooltip");
+  const chartWrap = document.getElementById("chart-wrap");
+  const W = 1180, H = 660;
+  const margin = { top: 28, right: 20, bottom: 128, left: 76 };
+  const innerW = W - margin.left - margin.right;
+  const innerH = H - margin.top - margin.bottom;
+  const x = i => margin.left + (logs.length === 1 ? innerW/2 : i * (innerW/(logs.length-1)));
+  const y = val => margin.top + ((5 - val) / 5) * innerH;
+
+  const visibleTimes = Array.from(document.querySelectorAll('#toggles input:checked')).map(el => el.dataset.key);
+  let out = [];
+  out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`);
+
+  for (let level = 0; level <= 5; level++) {
+    const yy = y(level);
+    out.push(`<line x1="${margin.left}" y1="${yy}" x2="${W-margin.right}" y2="${yy}" stroke="${level===0||level===5 ? '#d5dfeb' : '#e8eef5'}" stroke-width="1"/>`);
+    out.push(`<text x="${margin.left-20}" y="${yy+6}" text-anchor="end" font-size="17" fill="#5f6b7a">${level}</text>`);
+  }
+  out.push(`<text x="22" y="${margin.top + innerH/2}" transform="rotate(-90 22 ${margin.top + innerH/2})" font-size="17" fill="#5f6b7a">Pain / discomfort (0–5)</text>`);
+
+  physioSessions.forEach(date => {
+    const idx = logs.findIndex(d => d.date === date);
+    if (idx >= 0) {
+      const xx = x(idx);
+      out.push(`<line x1="${xx}" y1="${margin.top}" x2="${xx}" y2="${margin.top + innerH}" stroke="${css('--physio')}" stroke-width="2.5" stroke-dasharray="8 7" opacity="0.88"/>`);
+      out.push(`<text x="${xx+7}" y="${margin.top+18}" font-size="15" font-weight="700" fill="${css('--physio')}">Physio</text>`);
+    }
+  });
+
+  let topPts = [], botPts = [];
+  logs.forEach((d,i) => {
+    if (d.dayMax != null && d.dayMin != null) {
+      topPts.push([x(i), y(d.dayMax)]);
+      botPts.push([x(i), y(d.dayMin)]);
+    }
+  });
+  if (topPts.length > 1) {
+    const pathTop = topPts.map((p,i) => `${i===0?'M':'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+    const pathBot = botPts.slice().reverse().map(p => `L ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+    out.push(`<path d="${pathTop} ${pathBot} Z" fill="${css('--band')}" stroke="none"/>`);
+  }
+
+  const maxPts = logs.map((d,i) => d.dayMax == null ? null : [x(i), y(d.dayMax)]).filter(Boolean);
+  const minPts = logs.map((d,i) => d.dayMin == null ? null : [x(i), y(d.dayMin)]).filter(Boolean);
+  const meanPts = logs.map((d,i) => d.dayMean == null ? null : [x(i), y(d.dayMean)]).filter(Boolean);
+
+  if (maxPts.length > 1) out.push(`<path d="${maxPts.map((p,i)=>`${i===0?'M':'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${css('--line')}" stroke-width="1.9" opacity="0.5"/>`);
+  if (minPts.length > 1) out.push(`<path d="${minPts.map((p,i)=>`${i===0?'M':'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${css('--line')}" stroke-width="1.9" opacity="0.5"/>`);
+  if (meanPts.length > 1) out.push(`<path d="${meanPts.map((p,i)=>`${i===0?'M':'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${css('--mean')}" stroke-width="3.2"/>`);
+
+  logs.forEach((d,i) => {
+    const xx = x(i);
+    out.push(`<g class="hover-day" data-date="${d.date}"><rect x="${xx-12}" y="${margin.top}" width="24" height="${innerH}" fill="transparent"></rect></g>`);
+    out.push(`<line x1="${xx}" y1="${margin.top + innerH}" x2="${xx}" y2="${margin.top + innerH + 10}" stroke="#94a3b8" stroke-width="1"/>`);
+    out.push(`<text x="${xx}" y="${margin.top + innerH + 30}" text-anchor="middle" font-size="15" fill="#5f6b7a">${formatDate(d.date)}</text>`);
+  });
+
+  visibleTimes.forEach(key => {
+    const cfg = timeOrder.find(t => t.key === key);
+    const pts = logs.map((d,i) => d.painStats[key].avg == null ? null : [x(i), y(d.painStats[key].avg)]).filter(Boolean);
+    if (pts.length > 1) {
+      out.push(`<path d="${pts.map((p,i)=>`${i===0?'M':'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${cfg.color}" stroke-width="2.6" opacity="0.92"/>`);
+    }
+    logs.forEach((d,i) => {
+      const stat = d.painStats[key];
+      if (stat.avg == null) return;
+      out.push(`<g class="hover-time" data-date="${d.date}" data-key="${key}">
+        <circle cx="${x(i)}" cy="${y(stat.avg)}" r="5.5" fill="${cfg.color}" stroke="white" stroke-width="1.8"></circle>
+      </g>`);
+    });
+  });
+
+  const activityY = margin.top + innerH + 62;
+  logs.forEach((d, i) => {
+    const xx = x(i);
+    const acts = d.activities || [];
+    acts.forEach((a, j) => {
+      const s = activityStyles[a.type] || activityStyles.other;
+      const cx = xx + (acts.length > 1 ? (j - (acts.length-1)/2) * 13 : 0);
+      const cy = activityY + (j > 2 ? 18 : 0);
+      out.push(`<g class="hover-act" data-date="${d.date}" data-acts='${esc(JSON.stringify(acts))}'>
+        <circle cx="${cx}" cy="${cy}" r="9.4" fill="${s.color}" opacity="0.96"></circle>
+        <text x="${cx}" y="${cy+4.1}" text-anchor="middle" font-size="10.8" fill="white">${s.emoji}</text>
+      </g>`);
+    });
+  });
+
+  svg.innerHTML = out.join("");
+
+  function placeTip(evt, html) {
+    tooltip.style.display = "block";
+    tooltip.innerHTML = html;
+    const wrapRect = chartWrap.getBoundingClientRect();
+    const tipWidth = Math.min(390, tooltip.offsetWidth || 320);
+    const tipHeight = tooltip.offsetHeight || 180;
+    const marginPx = 12;
+
+    let left = evt.clientX - wrapRect.left + 16;
+    let top = evt.clientY - wrapRect.top + 16;
+
+    if (left + tipWidth + marginPx > wrapRect.width) {
+      left = evt.clientX - wrapRect.left - tipWidth - 16;
+    }
+    if (left < marginPx) left = marginPx;
+
+    if (top + tipHeight + marginPx > wrapRect.height) {
+      top = evt.clientY - wrapRect.top - tipHeight - 16;
+    }
+    if (top < marginPx) top = marginPx;
+
+    tooltip.style.left = left + "px";
+    tooltip.style.top = top + "px";
+  }
+  function hideTip() { tooltip.style.display = "none"; }
+
+  svg.querySelectorAll(".hover-day").forEach(el => {
+    el.addEventListener("mousemove", evt => {
+      const date = el.dataset.date;
+      const day = logs.find(d => d.date === date);
+      const acts = (day.activities || []).map(a => `<span class="chip">${(activityStyles[a.type]||activityStyles.other).emoji} ${esc(a.type)}${a.note ? ": " + esc(a.note) : ""}</span>`).join("");
+      const times = timeOrder.filter(t => day.painStats[t.key].avg != null).map(t => `${t.label}: ${day.painStats[t.key].values.join(', ')}`).join("<br>");
+      placeTip(evt, `
+        <div class="tip-date">${formatDateLong(date)}</div>
+        <div><strong>Daily range</strong>: ${day.dayMin ?? '–'} to ${day.dayMax ?? '–'}</div>
+        <div><strong>Daily mean</strong>: ${day.dayMean != null ? day.dayMean.toFixed(2) : '–'}</div>
+        <div class="tip-section"><strong>Time-series values</strong><br>${times || "None logged"}</div>
+        <div class="tip-section"><strong>Activities</strong><br>${acts || "None logged"}</div>
+        <div class="tip-section"><strong>Comment</strong><br>${day.comment ? esc(day.comment) : "—"}</div>
+      `);
+    });
+    el.addEventListener("mouseleave", hideTip);
+  });
+
+  svg.querySelectorAll(".hover-time").forEach(el => {
+    el.addEventListener("mousemove", evt => {
+      const date = el.dataset.date;
+      const key = el.dataset.key;
+      const cfg = timeOrder.find(t => t.key === key);
+      const day = logs.find(d => d.date === date);
+      placeTip(evt, `
+        <div class="tip-date">${formatDateLong(date)}</div>
+        <div><strong>${cfg.label}</strong>: ${day.painStats[key].values.join(', ')}</div>
+        <div class="tip-section"><strong>Comment</strong><br>${day.comment ? esc(day.comment) : "—"}</div>
+      `);
+    });
+    el.addEventListener("mouseleave", hideTip);
+  });
+
+  svg.querySelectorAll(".hover-act").forEach(el => {
+    el.addEventListener("mousemove", evt => {
+      const date = el.dataset.date;
+      const acts = JSON.parse(el.dataset.acts);
+      const day = logs.find(d => d.date === date);
+      const chips = acts.map(a => `<span class="chip">${(activityStyles[a.type]||activityStyles.other).emoji} ${esc(a.type)}${a.note ? ": " + esc(a.note) : ""}</span>`).join("");
+      placeTip(evt, `
+        <div class="tip-date">${formatDateLong(date)}</div>
+        <div class="tip-section"><strong>Activities</strong><br>${chips}</div>
+        <div class="tip-section"><strong>Comment</strong><br>${day.comment ? esc(day.comment) : "—"}</div>
+      `);
+    });
+    el.addEventListener("mouseleave", hideTip);
+  });
+}
+
+buildToggles();
+summarize();
+draw();
+</script>
+</body>
+</html>
